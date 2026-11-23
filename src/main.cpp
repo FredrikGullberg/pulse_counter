@@ -89,7 +89,7 @@ static void draw(int32_t pulses, uint32_t errs) {
     // Header line (6x8 font)
     display.setTextSize(1);
     display.setCursor(X_OFFSET, Y_OFFSET);
-    display.print("PULSER");
+    display.print("PULSES");
     if (errs) {
         int n = snprintf(buf, sizeof buf, "E%lu", (unsigned long)errs);
         display.setCursor(X_OFFSET + VIS_W - n * 6, Y_OFFSET);
@@ -118,7 +118,7 @@ void setup() {
 
     Wire.begin(SDA_PIN, SCL_PIN);
     if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
-        Serial.println("[SETUP] SSD1306 init misslyckades");
+        Serial.println("[SETUP] SSD1306 init failed");
         for (;;) delay(10);
     }
 
@@ -128,7 +128,7 @@ void setup() {
     attachInterrupt(digitalPinToInterrupt(PIN_B), onEdge, CHANGE);
 
     draw(0, 0);
-    Serial.println("[SETUP] Pulsräknare startad");
+    Serial.println("[SETUP] Pulse counter started");
 }
 
 void loop() {
@@ -155,7 +155,7 @@ void loop() {
 
         if (pulses != shownPulses || errs != shownErrs) {
             draw(pulses, errs);
-            Serial.printf("pulser=%ld flanker=%ld fel=%lu\n",
+            Serial.printf("pulses=%ld edges=%ld errors=%lu\n",
                           (long)pulses, (long)edges, (unsigned long)errs);
             shownPulses = pulses;
             shownErrs = errs;

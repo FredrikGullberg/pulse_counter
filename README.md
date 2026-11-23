@@ -56,7 +56,7 @@ The idle state is **A = B = 0**. One pulse is a full cycle that starts and ends 
 
 ## Display
 
-- Header `PULSER`, with `E<n>` in the top-right corner when errors have occurred.
+- Header `PULSES`, with `E<n>` in the top-right corner when errors have occurred.
 - The pulse count is right-aligned in the largest text size that fits.
 - The display uses the Adafruit SSD1306 driver in 128×64 mode with offset `X_OFFSET 28` and `Y_OFFSET 24`. If the image sits too low on another batch of this board, change `Y_OFFSET` to 12.
 
@@ -65,7 +65,7 @@ The idle state is **A = B = 0**. One pulse is a full cycle that starts and ends 
 115200 baud over the native USB port. A line is printed on every change:
 
 ```
-pulser=12 flanker=48 fel=0
+pulses=12 edges=48 errors=0
 ```
 
 ## Build and flash
