@@ -1,6 +1,6 @@
 # pulse_counter
 
-Bidirectional quadrature pulse counter for the **ESP32-C3 SuperMini with built-in 0.42" OLED**. Two phase-shifted 12 V signals (A/B) are decoded, and the signed pulse count is shown on the display. The count goes up or down depending on which channel leads.
+Single-channel pulse counter for the **ESP32-C3 SuperMini with built-in 0.42" OLED**. Rising edges on a 12 V signal are counted, and the count is shown on the display.
 
 ## Hardware
 
@@ -8,8 +8,7 @@ Bidirectional quadrature pulse counter for the **ESP32-C3 SuperMini with built-i
 |---|---|
 | Board | ESP32-C3 SuperMini with 0.42" OLED (ESP32-C3FH4, 4 MB flash, USB-C, purple PCB) |
 | Display | SSD1306, I²C address `0x3C`, 72×40 visible area |
-| Input A | GPIO3 (pin labelled `3`) |
-| Input B | GPIO4 (pin labelled `4`) |
+| Input | GPIO3 (pin labelled `3`) |
 | Reset counter | BOOT button (GPIO9) |
 | Reserved | GPIO5/6 (OLED I²C), GPIO8 (LED, strapping), GPIO2 (strapping) |
 
@@ -17,10 +16,10 @@ The silkscreen numbers on this board are the GPIO numbers.
 
 ### 12 V input divider
 
-The ESP32-C3 inputs are 3.3 V only. Use one divider per channel:
+The ESP32-C3 inputs are 3.3 V only. Use a divider on the input:
 
 ```
-12 V signal ──[R1 10k]──┬── GPIO3 / GPIO4
+12 V signal ──[R1 10k]──┬── GPIO3
                         │
                      [R2 3k3]
                         │
@@ -37,26 +36,17 @@ GND (common) ───────────┴── GD on the board
 - If the source can exceed about 14 V, use R2 = 2k7 or add a 3.3 V clamp across R2.
 - Optional noise filter: 100 pF to 1 nF across R2.
 - The divider suits push-pull and PNP/sourcing outputs. NPN open-collector outputs need a different interface.
-- The firmware configures A/B as `INPUT`, because R2 sets the low level.
+- The firmware configures the input as `INPUT`, because R2 sets the low level.
 
 ## Counting logic
 
-The idle state is **A = B = 0**. One pulse is a full cycle that starts and ends in the idle state:
-
-| Direction | Sequence | Count |
-|---|---|---|
-| Up | A↑ B↑ A↓ B↓ | +1 |
-| Down | B↑ A↑ B↓ A↓ | −1 |
-
-- Both edges of both channels are decoded in an interrupt, with a 16-entry transition table.
-- A cycle is counted only when its net edge count is exactly +4 or −4.
-- Direction reversal or bounce mid-cycle gives a net of 0, so nothing is counted.
-- An invalid transition (both channels changed between interrupts) increments the error counter and discards the current cycle.
-- The ESP32-C3 has no PCNT peripheral, so decoding is done in software. It handles a few tens of kHz. At higher rates the error counter starts to increase.
+- One pulse is one rising edge on GPIO3, counted in an interrupt.
+- The count only goes up. Press BOOT to reset it to 0.
+- There is no software debounce. A bouncing source, such as a relay or mechanical contact, needs an RC filter across R2.
 
 ## Display
 
-- Header `PULSES`, with `E<n>` in the top-right corner when errors have occurred.
+- Header `PULSES`.
 - The pulse count is right-aligned in the largest text size that fits.
 - The display uses the Adafruit SSD1306 driver in 128×64 mode with offset `X_OFFSET 28` and `Y_OFFSET 24`. If the image sits too low on another batch of this board, change `Y_OFFSET` to 12.
 
@@ -65,7 +55,7 @@ The idle state is **A = B = 0**. One pulse is a full cycle that starts and ends 
 115200 baud over the native USB port. A line is printed on every change:
 
 ```
-pulses=12 edges=48 errors=0
+pulses=12
 ```
 
 ## Build and flash
