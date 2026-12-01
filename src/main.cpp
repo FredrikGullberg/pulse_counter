@@ -124,7 +124,7 @@ static bool handleButton() {
 void setup() {
     Serial.begin(115200);
 
-    pinMode(PIN_IN, INPUT);                // external 10k/3k3 divider from 12 V, R2 sets low level
+    pinMode(PIN_IN, INPUT_PULLDOWN);       // internal ~45k pull-down keeps the input low when unconnected; works with the external 10k/3k3 divider
     pinMode(PIN_BUTTON, INPUT_PULLUP);
     pinMode(PIN_LED, OUTPUT);
     setLed(false);

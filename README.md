@@ -37,7 +37,7 @@ GND (common) ───────────┴── GD on the board
 - If the source can exceed about 14 V, use R2 = 2k7 or add a 3.3 V clamp across R2.
 - Optional noise filter: 100 pF to 1 nF across R2.
 - The divider suits push-pull and PNP/sourcing outputs. NPN open-collector outputs need a different interface.
-- The firmware configures the input as `INPUT`, because R2 sets the low level.
+- The firmware enables the internal pull-down (about 45 kΩ) on GPIO3, so an unconnected input reads low and does not count noise. In parallel with R2 it gives an effective R2 of about 3.07 kΩ: 12 V gives 2.82 V and 11 V gives 2.59 V on the pin, both above VIH.
 
 ## Counting logic
 
