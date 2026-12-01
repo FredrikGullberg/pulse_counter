@@ -9,8 +9,9 @@ Single-channel pulse counter for the **ESP32-C3 SuperMini with built-in 0.42" OL
 | Board | ESP32-C3 SuperMini with 0.42" OLED (ESP32-C3FH4, 4 MB flash, USB-C, purple PCB) |
 | Display | SSD1306, I²C address `0x3C`, 72×40 visible area |
 | Input | GPIO3 (pin labelled `3`) |
-| Reset counter | BOOT button (GPIO9) |
-| Reserved | GPIO5/6 (OLED I²C), GPIO8 (LED, strapping), GPIO2 (strapping) |
+| Button | BOOT (GPIO9): short click toggles LED blink, long press resets the counter |
+| LED | Onboard blue LED (GPIO8, active low) |
+| Reserved | GPIO5/6 (OLED I²C), GPIO2 (strapping) |
 
 The silkscreen numbers on this board are the GPIO numbers.
 
@@ -41,12 +42,23 @@ GND (common) ───────────┴── GD on the board
 ## Counting logic
 
 - One pulse is one rising edge on GPIO3, counted in an interrupt.
-- The count only goes up. Press BOOT to reset it to 0.
+- The count only goes up.
 - There is no software debounce. A bouncing source, such as a relay or mechanical contact, needs an RC filter across R2.
+
+## Button and LED
+
+| Action on BOOT | Result |
+|---|---|
+| Short click (< 1 s) | Toggle LED blink on pulse. Default is off. |
+| Long press (≥ 1 s) | Reset the counter to 0. |
+
+- With LED blink enabled, the onboard LED flashes for 30 ms on each new pulse.
+- At high pulse rates the flashes merge, and the LED stays on.
+- The LED state is not saved. It is off after every restart.
 
 ## Display
 
-- Header `PULSES`.
+- Header `PULSES`, with `LED` in the top-right corner when LED blink is enabled.
 - The pulse count is right-aligned in the largest text size that fits.
 - The display uses the Adafruit SSD1306 driver in 128×64 mode with offset `X_OFFSET 28` and `Y_OFFSET 24`. If the image sits too low on another batch of this board, change `Y_OFFSET` to 12.
 
@@ -56,6 +68,8 @@ GND (common) ───────────┴── GD on the board
 
 ```
 pulses=12
+[BUTTON] LED blink on
+[BUTTON] Counter reset
 ```
 
 ## Build and flash
