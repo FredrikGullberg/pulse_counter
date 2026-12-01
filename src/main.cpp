@@ -2,13 +2,14 @@
 // Display handling (Adafruit SSD1306, 128x64 buffer with offset) taken from ESP32-C3-Weather
 //
 // One pulse = one rising edge on the input (GPIO3, pin labelled "3").
-// BOOT button: short click toggles LED blink on pulse (default off),
-//              long press resets the counter.
+// BOOT button: short click resets the counter,
+//              long press toggles LED blink on pulse (default off).
 
 #include <Arduino.h>
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
+#include "esp_timer.h"
 
 // ---- Display (same as ESP32-C3-Weather) ----
 #define SDA_PIN  5
@@ -30,19 +31,32 @@ constexpr bool    LED_ACTIVE_LOW = true;
 
 // ---- Timing ----
 constexpr uint32_t DISPLAY_PERIOD_MS = 50;
-constexpr uint32_t LED_ON_MS         = 30;    // LED flash length per pulse
+constexpr uint32_t LED_ON_US         = 5000;  // LED flash length per pulse (5 ms)
 constexpr uint32_t DEBOUNCE_MS       = 30;
-constexpr uint32_t LONG_PRESS_MS     = 1000;  // hold this long to reset the counter
+constexpr uint32_t LONG_PRESS_MS     = 1000;  // hold this long to toggle LED blink
 
 static volatile uint32_t pulseCount = 0;
 static bool ledEnabled = false;             // default off
 
 void IRAM_ATTR onRise() {
-    pulseCount++;                          // 32-bit write is atomic on the C3
+    pulseCount = pulseCount + 1;           // only the ISR increments; 32-bit store is atomic on the C3
 }
 
 static void setLed(bool on) {
     digitalWrite(PIN_LED, (on != LED_ACTIVE_LOW) ? HIGH : LOW);
+}
+
+// One-shot timer turns the LED off, so the flash length does not depend on loop() timing
+static esp_timer_handle_t ledTimer = nullptr;
+
+static void ledOffCallback(void*) {
+    setLed(false);
+}
+
+static void flashLed() {
+    setLed(true);
+    esp_timer_stop(ledTimer);              // restart if a flash is already running
+    esp_timer_start_once(ledTimer, LED_ON_US);
 }
 
 // ---- Drawing ----
@@ -51,14 +65,10 @@ static void draw(uint32_t pulses) {
     display.clearDisplay();
     display.setTextColor(SSD1306_WHITE);
 
-    // Header line (6x8 font), "LED" marker at the right when blinking is enabled
+    // Header line (6x8 font)
     display.setTextSize(1);
     display.setCursor(X_OFFSET, Y_OFFSET);
     display.print("PULSES");
-    if (ledEnabled) {
-        display.setCursor(X_OFFSET + VIS_W - 3 * 6, Y_OFFSET);
-        display.print("LED");
-    }
 
     // Large value, biggest text size that fits, right-aligned
     int n = snprintf(buf, sizeof buf, "%lu", (unsigned long)pulses);
@@ -72,7 +82,7 @@ static void draw(uint32_t pulses) {
     display.display();
 }
 
-// ---- Button: short click toggles LED, long press resets counter ----
+// ---- Button: short click resets counter, long press toggles LED ----
 static bool handleButton() {
     static bool     stable = HIGH;         // debounced level
     static bool     lastRaw = HIGH;
@@ -94,17 +104,17 @@ static bool handleButton() {
             pressedAt = now;
             longDone = false;
         } else if (!longDone) {            // released before long press
-            ledEnabled = !ledEnabled;
-            if (!ledEnabled) setLed(false);
-            Serial.printf("[BUTTON] LED blink %s\n", ledEnabled ? "on" : "off");
+            pulseCount = 0;
+            Serial.println("[BUTTON] Counter reset");
             changed = true;
         }
     }
 
     if (stable == LOW && !longDone && now - pressedAt >= LONG_PRESS_MS) {
-        longDone = true;                   // reset once per press
-        pulseCount = 0;
-        Serial.println("[BUTTON] Counter reset");
+        longDone = true;                   // toggle once per press
+        ledEnabled = !ledEnabled;
+        if (!ledEnabled) setLed(false);
+        Serial.printf("[BUTTON] LED blink %s\n", ledEnabled ? "on" : "off");
         changed = true;
     }
     return changed;
@@ -118,6 +128,14 @@ void setup() {
     pinMode(PIN_BUTTON, INPUT_PULLUP);
     pinMode(PIN_LED, OUTPUT);
     setLed(false);
+    const esp_timer_create_args_t ledTimerArgs = {
+        .callback = &ledOffCallback,
+        .arg = nullptr,
+        .dispatch_method = ESP_TIMER_TASK,
+        .name = "led_off",
+        .skip_unhandled_events = true,
+    };
+    esp_timer_create(&ledTimerArgs, &ledTimer);
 
     Wire.begin(SDA_PIN, SCL_PIN);
     if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
@@ -135,8 +153,6 @@ void loop() {
     static uint32_t lastDraw = 0;
     static uint32_t shownPulses = UINT32_MAX;
     static uint32_t lastSeen = 0;
-    static uint32_t ledOffAt = 0;
-    static bool     ledOn = false;
     bool forceDraw = handleButton();
 
     // LED flash on new pulses
@@ -146,14 +162,8 @@ void loop() {
         bool newPulse = pulses > lastSeen; // no flash on counter reset
         lastSeen = pulses;
         if (ledEnabled && newPulse) {
-            setLed(true);
-            ledOn = true;
-            ledOffAt = now + LED_ON_MS;
+            flashLed();
         }
-    }
-    if (ledOn && (int32_t)(now - ledOffAt) >= 0) {
-        setLed(false);
-        ledOn = false;
     }
 
     if (forceDraw || now - lastDraw >= DISPLAY_PERIOD_MS) {
